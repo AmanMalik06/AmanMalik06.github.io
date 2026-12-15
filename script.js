@@ -288,10 +288,10 @@ else {
     w = innerWidth; h = innerHeight;
     cvs.width = w * dpr; cvs.height = h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const n = Math.round(Math.min(70, (w * h) / 22000));
+    const n = Math.round(Math.min(110, (w * h) / 14000));
     pts = Array.from({ length: n }, () => ({
       x: Math.random() * w, y: Math.random() * h,
-      vx: (Math.random() - 0.5) * 0.18, vy: (Math.random() - 0.5) * 0.18,
+      vx: (Math.random() - 0.5) * 0.7, vy: (Math.random() - 0.5) * 0.7,
       r: Math.random() * 1.6 + 0.8
     }));
   }
@@ -313,29 +313,37 @@ else {
     for (let i = 0; i < pts.length; i++) {
       for (let j = i + 1; j < pts.length; j++) {
         const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y, d = Math.hypot(dx, dy);
-        if (d < 140) {
-          ctx.globalAlpha = (1 - d / 140) * 0.22;
+        if (d < 150) {
+          ctx.globalAlpha = (1 - d / 150) * 0.4;
           ctx.strokeStyle = c;
           ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y); ctx.stroke();
         }
       }
-      const p = pts[i], near = Math.hypot(p.x - mx, p.y - my) < 120;
-      ctx.globalAlpha = near ? 0.9 : 0.45;
+      const p = pts[i], md = Math.hypot(p.x - mx, p.y - my), near = md < 180;
+      if (near) {
+        ctx.globalAlpha = (1 - md / 180) * 0.6; ctx.strokeStyle = a;
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mx, my); ctx.stroke();
+        p.x += (mx - p.x) * 0.004; p.y += (my - p.y) * 0.004;
+      }
+      ctx.globalAlpha = near ? 1 : 0.7;
       ctx.fillStyle = near ? a : c;
       ctx.beginPath(); ctx.arc(p.x, p.y, near ? p.r + 1.2 : p.r, 0, Math.PI * 2); ctx.fill();
     }
     // trend line along the bottom
     const base = h * 0.86, amp = h * 0.05;
-    ctx.globalAlpha = 0.25; ctx.strokeStyle = a; ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let x = 0; x <= w; x += 8) {
-      const k = x / w;
-      const y = base - k * h * 0.12 + Math.sin(k * 9 + t / 2200) * amp * 0.5 + Math.sin(k * 23 + t / 1300) * amp * 0.18;
-      x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-    }
-    ctx.stroke();
+    ctx.lineWidth = 2;
+    [[a, 0.45, 0, 1], [c, 0.3, 2.1, -1]].forEach(([col, al, ph, dir]) => {
+      ctx.globalAlpha = al; ctx.strokeStyle = col;
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 8) {
+        const k = x / w;
+        const y = base - k * h * 0.12 + Math.sin(k * 9 + ph + dir * t / 900) * amp * 0.6 + Math.sin(k * 23 + t / 600) * amp * 0.2;
+        x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    });
     ctx.globalAlpha = 1;
-    if (!reduceMotion) requestAnimationFrame(frame);
+    requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 })();
