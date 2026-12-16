@@ -131,15 +131,8 @@ const $$ = s => [...document.querySelectorAll(s)];
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const fmt = (v, c) => (c.prefix || "") + (c.dp ? v.toFixed(c.dp) : v.toLocaleString("en-IN")) + (c.unit || "");
 
-// theme
+// one mixed black-and-white design (no light/dark switch)
 const root = document.documentElement;
-const saved = localStorage.getItem("theme");
-if (saved) root.dataset.theme = saved;
-else if (window.matchMedia("(prefers-color-scheme: light)").matches) root.dataset.theme = "light";
-$("#themeBtn").addEventListener("click", () => {
-  root.dataset.theme = root.dataset.theme === "light" ? "dark" : "light";
-  localStorage.setItem("theme", root.dataset.theme);
-});
 
 // project cards
 function chartHTML(c) {
@@ -285,13 +278,9 @@ else {
   let w, h, pts = [], a, c, running = true, last = 0;
 
   // read theme colours once, and again only when the theme changes
-  const readColours = () => {
-    const cs = getComputedStyle(root);
-    a = cs.getPropertyValue("--accent").trim();
-    c = cs.getPropertyValue("--teal").trim();
-  };
-  readColours();
-  new MutationObserver(readColours).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  // drawn in white; the canvas uses mix-blend-mode: difference, so it shows
+  // white over the black sections and black over the white ones
+  a = "#ffffff"; c = "#bdbdbd";
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2);
@@ -301,7 +290,7 @@ else {
     w = nw; h = nh;
     cvs.width = w * dpr; cvs.height = h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const n = Math.round(Math.min(mobile ? 45 : 90, (w * h) / (mobile ? 9000 : 15000)));
+    const n = Math.round(Math.min(mobile ? 45 : 70, (w * h) / (mobile ? 9000 : 17000)));
     pts = Array.from({ length: n }, () => ({
       x: Math.random() * w, y: Math.random() * h,
       vx: (Math.random() - 0.5) * 0.7, vy: (Math.random() - 0.5) * 0.7,
@@ -382,7 +371,7 @@ else {
         const p = near[i], d = Math.sqrt(near[i + 1]);
         ctx.globalAlpha = (1 - d / PULL) * 0.6;
         ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mx, my); ctx.stroke();
-        p.x += (mx - p.x) * 0.004 * dt; p.y += (my - p.y) * 0.004 * dt;
+        if (near[i + 1] > 4900) { p.x += (mx - p.x) * 0.003 * dt; p.y += (my - p.y) * 0.003 * dt; }
         ctx.globalAlpha = 1;
         ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 1.4, 0, 6.2832); ctx.fill();
       }
@@ -413,7 +402,7 @@ else {
     // two trend lines along the bottom
     const base = h * 0.86, amp = h * 0.05, step = mobile ? 12 : 8;
     ctx.lineWidth = 2;
-    for (const [col, al, ph, dir] of [[a, 0.45, 0, 1], [c, 0.3, 2.1, -1]]) {
+    for (const [col, al, ph, dir] of [[a, 0.3, 0, 1], [c, 0.2, 2.1, -1]]) {
       ctx.globalAlpha = al; ctx.strokeStyle = col;
       ctx.beginPath();
       for (let x = 0; x <= w + step; x += step) {

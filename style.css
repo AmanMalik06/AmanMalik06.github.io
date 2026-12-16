@@ -22,22 +22,26 @@
   --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
   color-scheme: dark;
 }
-:root[data-theme="light"] {
-  --bg: #f8f8f8;
-  --surface: #ffffff;
-  --surface-2: #efefef;
-  --line: #e2e2e2;
+/* white bands: same variables, inverted */
+.band {
+  --bg: #ffffff;
+  --surface: #f3f3f3;
+  --surface-2: #e9e9e9;
+  --line: #dddddd;
   --text: #0a0a0a;
-  --muted: #5c5c5c;
+  --muted: #555555;
   --accent: #000000;
   --accent-ink: #ffffff;
   --accent-soft: rgba(0, 0, 0, 0.06);
-  --teal: #7a7a7a;
-  --compare: #d0d0d0;
-  --glow-1: rgba(0, 0, 0, 0.07);
-  --glow-2: rgba(0, 0, 0, 0.05);
-  --glow-3: rgba(0, 0, 0, 0.04);
-  color-scheme: light;
+  --teal: #6f6f6f;
+  --compare: #c9c9c9;
+  color: var(--text);
+  background: var(--bg);
+  box-shadow: 0 0 0 100vmax var(--bg);
+  clip-path: inset(0 -100vmax);
+  padding-bottom: 90px;
+  margin-top: 60px;
+  border-radius: 0;
 }
 
 * { box-sizing: border-box; }
@@ -62,7 +66,7 @@ p { margin: 0 0 1em; }
 
 /* ---------- animated background ---------- */
 .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-#bgCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#bgCanvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 40; pointer-events: none; mix-blend-mode: difference; }
 .grid-lines {
   position: absolute; inset: -80px;
   background-image:
@@ -103,9 +107,6 @@ p { margin: 0 0 1em; }
 .nav-actions { display: flex; align-items: center; gap: 10px; }
 .theme-btn { background: none; border: 1px solid var(--line); color: var(--text); width: 38px; height: 38px; border-radius: 50%; cursor: pointer; display: grid; place-items: center; }
 .theme-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.i-moon { display: none; }
-:root[data-theme="light"] .i-sun { display: none; }
-:root[data-theme="light"] .i-moon { display: block; }
 
 /* ---------- buttons ---------- */
 .btn {
