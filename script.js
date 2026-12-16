@@ -279,26 +279,40 @@ else {
 // plus a faint line chart drawing itself along the bottom.
 // ---------------------------------------------------------------
 (function bg() {
-  const cvs = $("#bgCanvas"), ctx = cvs.getContext("2d");
-  let w, h, dpr, pts = [];
-  const accent = () => getComputedStyle(root).getPropertyValue("--accent").trim();
-  const teal = () => getComputedStyle(root).getPropertyValue("--teal").trim();
+  const cvs = $("#bgCanvas"), ctx = cvs.getContext("2d", { alpha: true });
+  const mobile = matchMedia("(pointer: coarse)").matches;
+  const LINK = mobile ? 120 : 150, LINK2 = LINK * LINK, PULL = 180, PULL2 = PULL * PULL;
+  let w, h, pts = [], a, c, running = true, last = 0;
+
+  // read theme colours once, and again only when the theme changes
+  const readColours = () => {
+    const cs = getComputedStyle(root);
+    a = cs.getPropertyValue("--accent").trim();
+    c = cs.getPropertyValue("--teal").trim();
+  };
+  readColours();
+  new MutationObserver(readColours).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    w = innerWidth; h = innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2);
+    const nw = innerWidth, nh = innerHeight;
+    // mobile browsers fire resize when the address bar hides; skip small height-only changes
+    if (w === nw && Math.abs(h - nh) < 120 && pts.length) return;
+    w = nw; h = nh;
     cvs.width = w * dpr; cvs.height = h * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const n = Math.round(Math.min(110, (w * h) / 14000));
+    const n = Math.round(Math.min(mobile ? 45 : 90, (w * h) / (mobile ? 9000 : 15000)));
     pts = Array.from({ length: n }, () => ({
       x: Math.random() * w, y: Math.random() * h,
       vx: (Math.random() - 0.5) * 0.7, vy: (Math.random() - 0.5) * 0.7,
       r: Math.random() * 1.6 + 0.8
     }));
   }
-  resize(); addEventListener("resize", resize);
+  resize();
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(resize, 150); });
 
   let mx = -999, my = -999, ripples = [], touchTimer;
-  addEventListener("mousemove", e => { mx = e.clientX; my = e.clientY; });
+  addEventListener("mousemove", e => { mx = e.clientX; my = e.clientY; }, { passive: true });
   // touch: same pull effect as the mouse, plus a ripple on each tap.
   // Listeners are passive, so scrolling and link taps work as normal.
   const touchAt = (e, tap) => {
@@ -311,63 +325,99 @@ else {
   addEventListener("touchmove", e => touchAt(e, false), { passive: true });
   addEventListener("touchend", () => { touchTimer = setTimeout(() => { mx = my = -999; }, 1200); }, { passive: true });
 
+  // stop drawing when the tab is in the background
+  document.addEventListener("visibilitychange", () => {
+    running = !document.hidden;
+    if (running) requestAnimationFrame(frame);
+  });
+
+  // link lines are grouped into 4 opacity levels so each level is one stroke() call
+  const buckets = [[], [], [], []];
+
   function frame(t) {
+    if (!running) return;
+    // phones: cap at ~40fps to save battery
+    if (mobile && t - last < 24) { requestAnimationFrame(frame); return; }
+    const dt = last ? Math.min((t - last) / 16.7, 3) : 1;
+    last = t;
     ctx.clearRect(0, 0, w, h);
-    const a = accent(), c = teal();
-    // network
+
     for (const p of pts) {
-      p.x += p.vx; p.y += p.vy;
+      p.x += p.vx * dt; p.y += p.vy * dt;
       if (p.x < 0 || p.x > w) p.vx *= -1;
       if (p.y < 0 || p.y > h) p.vy *= -1;
     }
-    ctx.lineWidth = 1;
-    for (let i = 0; i < pts.length; i++) {
-      for (let j = i + 1; j < pts.length; j++) {
-        const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y, d = Math.hypot(dx, dy);
-        if (d < 150) {
-          ctx.globalAlpha = (1 - d / 150) * 0.4;
-          ctx.strokeStyle = c;
-          ctx.beginPath(); ctx.moveTo(pts[i].x, pts[i].y); ctx.lineTo(pts[j].x, pts[j].y); ctx.stroke();
+
+    // links between nearby points
+    for (const b of buckets) b.length = 0;
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const pi = pts[i];
+      for (let j = i + 1; j < n; j++) {
+        const pj = pts[j], dx = pi.x - pj.x, dy = pi.y - pj.y, d2 = dx * dx + dy * dy;
+        if (d2 < LINK2) buckets[Math.min(3, (d2 / LINK2 * 4) | 0)].push(pi, pj);
+      }
+    }
+    ctx.lineWidth = 1; ctx.strokeStyle = c;
+    buckets.forEach((b, k) => {
+      if (!b.length) return;
+      ctx.globalAlpha = (1 - (k + 0.5) / 4) * 0.45;
+      ctx.beginPath();
+      for (let i = 0; i < b.length; i += 2) { ctx.moveTo(b[i].x, b[i].y); ctx.lineTo(b[i + 1].x, b[i + 1].y); }
+      ctx.stroke();
+    });
+
+    // points, plus lines to the cursor or finger
+    ctx.globalAlpha = 0.7; ctx.fillStyle = c; ctx.beginPath();
+    const near = [];
+    for (const p of pts) {
+      const dx = p.x - mx, dy = p.y - my, d2 = dx * dx + dy * dy;
+      if (d2 < PULL2) { near.push(p, d2); continue; }
+      ctx.moveTo(p.x + p.r, p.y); ctx.arc(p.x, p.y, p.r, 0, 6.2832);
+    }
+    ctx.fill();
+    if (near.length) {
+      ctx.strokeStyle = a; ctx.fillStyle = a;
+      for (let i = 0; i < near.length; i += 2) {
+        const p = near[i], d = Math.sqrt(near[i + 1]);
+        ctx.globalAlpha = (1 - d / PULL) * 0.6;
+        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mx, my); ctx.stroke();
+        p.x += (mx - p.x) * 0.004 * dt; p.y += (my - p.y) * 0.004 * dt;
+        ctx.globalAlpha = 1;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 1.2, 0, 6.2832); ctx.fill();
+      }
+    }
+
+    // tap ripples
+    if (ripples.length) {
+      ripples = ripples.filter(r => t - r.t0 < 1100);
+      ctx.lineWidth = 2;
+      for (const r of ripples) {
+        const k = (t - r.t0) / 1100;
+        ctx.globalAlpha = (1 - k) * 0.7; ctx.strokeStyle = a;
+        ctx.beginPath(); ctx.arc(r.x, r.y, 10 + k * 160, 0, 6.2832); ctx.stroke();
+        ctx.globalAlpha = (1 - k) * 0.4; ctx.strokeStyle = c;
+        ctx.beginPath(); ctx.arc(r.x, r.y, 10 + k * 90, 0, 6.2832); ctx.stroke();
+        if (k < 0.3) for (const p of pts) {
+          const dx = p.x - r.x, dy = p.y - r.y, d2 = dx * dx + dy * dy;
+          if (d2 < 25600 && d2 > 0) { const d = Math.sqrt(d2); p.x += dx / d * 1.5; p.y += dy / d * 1.5; }
         }
       }
-      const p = pts[i], md = Math.hypot(p.x - mx, p.y - my), near = md < 180;
-      if (near) {
-        ctx.globalAlpha = (1 - md / 180) * 0.6; ctx.strokeStyle = a;
-        ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mx, my); ctx.stroke();
-        p.x += (mx - p.x) * 0.004; p.y += (my - p.y) * 0.004;
-      }
-      ctx.globalAlpha = near ? 1 : 0.7;
-      ctx.fillStyle = near ? a : c;
-      ctx.beginPath(); ctx.arc(p.x, p.y, near ? p.r + 1.2 : p.r, 0, Math.PI * 2); ctx.fill();
     }
-    // tap ripples
-    ripples = ripples.filter(r => t - r.t0 < 1100);
-    for (const r of ripples) {
-      const k = (t - r.t0) / 1100;
-      ctx.globalAlpha = (1 - k) * 0.7; ctx.strokeStyle = a; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(r.x, r.y, 10 + k * 160, 0, Math.PI * 2); ctx.stroke();
-      ctx.globalAlpha = (1 - k) * 0.4; ctx.strokeStyle = c;
-      ctx.beginPath(); ctx.arc(r.x, r.y, 10 + k * 90, 0, Math.PI * 2); ctx.stroke();
-      // nudge nearby points outward
-      for (const p of pts) {
-        const dx = p.x - r.x, dy = p.y - r.y, d = Math.hypot(dx, dy);
-        if (d < 160 && d > 0 && k < 0.3) { p.x += dx / d * 1.5; p.y += dy / d * 1.5; }
-      }
-    }
-    ctx.lineWidth = 1;
-    // trend line along the bottom
-    const base = h * 0.86, amp = h * 0.05;
+
+    // two trend lines along the bottom
+    const base = h * 0.86, amp = h * 0.05, step = mobile ? 12 : 8;
     ctx.lineWidth = 2;
-    [[a, 0.45, 0, 1], [c, 0.3, 2.1, -1]].forEach(([col, al, ph, dir]) => {
+    for (const [col, al, ph, dir] of [[a, 0.45, 0, 1], [c, 0.3, 2.1, -1]]) {
       ctx.globalAlpha = al; ctx.strokeStyle = col;
       ctx.beginPath();
-      for (let x = 0; x <= w; x += 8) {
+      for (let x = 0; x <= w + step; x += step) {
         const k = x / w;
         const y = base - k * h * 0.12 + Math.sin(k * 9 + ph + dir * t / 900) * amp * 0.6 + Math.sin(k * 23 + t / 600) * amp * 0.2;
         x === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
       }
       ctx.stroke();
-    });
+    }
     ctx.globalAlpha = 1;
     requestAnimationFrame(frame);
   }
