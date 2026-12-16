@@ -384,7 +384,7 @@ else {
         ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mx, my); ctx.stroke();
         p.x += (mx - p.x) * 0.004 * dt; p.y += (my - p.y) * 0.004 * dt;
         ctx.globalAlpha = 1;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 1.2, 0, 6.2832); ctx.fill();
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 1.4, 0, 6.2832); ctx.fill();
       }
     }
 
@@ -395,9 +395,14 @@ else {
       for (const r of ripples) {
         const k = (t - r.t0) / 1100;
         ctx.globalAlpha = (1 - k) * 0.7; ctx.strokeStyle = a;
-        ctx.beginPath(); ctx.arc(r.x, r.y, 10 + k * 160, 0, 6.2832); ctx.stroke();
+        // Material-style ripple: a soft filled wave plus a crisp ring
+        const e = 1 - Math.pow(1 - k, 3);
+        ctx.globalAlpha = (1 - k) * 0.08; ctx.fillStyle = a;
+        ctx.beginPath(); ctx.arc(r.x, r.y, 10 + e * 140, 0, 6.2832); ctx.fill();
+        ctx.globalAlpha = (1 - k) * 0.7;
+        ctx.beginPath(); ctx.arc(r.x, r.y, 10 + e * 160, 0, 6.2832); ctx.stroke();
         ctx.globalAlpha = (1 - k) * 0.4; ctx.strokeStyle = c;
-        ctx.beginPath(); ctx.arc(r.x, r.y, 10 + k * 90, 0, 6.2832); ctx.stroke();
+        ctx.beginPath(); ctx.arc(r.x, r.y, 10 + e * 90, 0, 6.2832); ctx.stroke();
         if (k < 0.3) for (const p of pts) {
           const dx = p.x - r.x, dy = p.y - r.y, d2 = dx * dx + dy * dy;
           if (d2 < 25600 && d2 > 0) { const d = Math.sqrt(d2); p.x += dx / d * 1.5; p.y += dy / d * 1.5; }
