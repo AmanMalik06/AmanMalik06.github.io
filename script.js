@@ -297,8 +297,19 @@ else {
   }
   resize(); addEventListener("resize", resize);
 
-  let mx = -999, my = -999;
+  let mx = -999, my = -999, ripples = [], touchTimer;
   addEventListener("mousemove", e => { mx = e.clientX; my = e.clientY; });
+  // touch: same pull effect as the mouse, plus a ripple on each tap.
+  // Listeners are passive, so scrolling and link taps work as normal.
+  const touchAt = (e, tap) => {
+    const t = e.touches[0]; if (!t) return;
+    mx = t.clientX; my = t.clientY;
+    if (tap) ripples.push({ x: mx, y: my, t0: performance.now() });
+    clearTimeout(touchTimer);
+  };
+  addEventListener("touchstart", e => touchAt(e, true), { passive: true });
+  addEventListener("touchmove", e => touchAt(e, false), { passive: true });
+  addEventListener("touchend", () => { touchTimer = setTimeout(() => { mx = my = -999; }, 1200); }, { passive: true });
 
   function frame(t) {
     ctx.clearRect(0, 0, w, h);
@@ -329,6 +340,21 @@ else {
       ctx.fillStyle = near ? a : c;
       ctx.beginPath(); ctx.arc(p.x, p.y, near ? p.r + 1.2 : p.r, 0, Math.PI * 2); ctx.fill();
     }
+    // tap ripples
+    ripples = ripples.filter(r => t - r.t0 < 1100);
+    for (const r of ripples) {
+      const k = (t - r.t0) / 1100;
+      ctx.globalAlpha = (1 - k) * 0.7; ctx.strokeStyle = a; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(r.x, r.y, 10 + k * 160, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = (1 - k) * 0.4; ctx.strokeStyle = c;
+      ctx.beginPath(); ctx.arc(r.x, r.y, 10 + k * 90, 0, Math.PI * 2); ctx.stroke();
+      // nudge nearby points outward
+      for (const p of pts) {
+        const dx = p.x - r.x, dy = p.y - r.y, d = Math.hypot(dx, dy);
+        if (d < 160 && d > 0 && k < 0.3) { p.x += dx / d * 1.5; p.y += dy / d * 1.5; }
+      }
+    }
+    ctx.lineWidth = 1;
     // trend line along the bottom
     const base = h * 0.86, amp = h * 0.05;
     ctx.lineWidth = 2;
